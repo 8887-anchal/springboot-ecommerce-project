@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Orders — SpringDemo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/main.css"/>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-logo">spring<span>demo</span></div>
+      <div class="topbar-user">
+        <span id="user-name">—</span>
+        <span id="user-role" class="badge">USER</span>
+        <button class="btn-logout" onclick="API.logout()">Sign out</button>
+      </div>
+    </header>
+    <nav class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Navigation</div>
+        <a href="/pages/dashboard.html"><span class="icon">⬡</span> Dashboard</a>
+        <a href="/pages/products.html"><span class="icon">◈</span> Products</a>
+        <a href="/pages/categories.html"><span class="icon">◉</span> Categories</a>
+        <a href="/pages/orders.html" class="active"><span class="icon">◫</span> My Orders</a>
+      </div>
+      <div class="sidebar-section" id="admin-links" style="display:none">
+        <div class="sidebar-label">Admin</div>
+        <a href="/pages/admin.html"><span class="icon">◐</span> Admin Panel</a>
+        <a href="/pages/users.html"><span class="icon">◯</span> Users</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Dev Tools</div>
+        <a href="/swagger-ui.html" target="_blank"><span class="icon">◌</span> Swagger UI ↗</a>
+        <a href="/h2-console" target="_blank"><span class="icon">◍</span> H2 Console ↗</a>
+      </div>
+    </nav>
+
+    <main class="main-content fade-in">
+      <div class="page-header">
+        <div class="flex items-center" style="justify-content:space-between">
+          <div><h1>My Orders</h1><p>// order history and status tracking</p></div>
+          <button class="btn btn-primary" onclick="openCreateModal()">+ New Order</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="table-header"><div class="table-title">Order History</div></div>
+        <table>
+          <thead>
+            <tr><th>Order #</th><th>Status</th><th>Items</th><th>Total</th><th>Address</th><th>Date</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="orders-tbody">
+            <tr><td colspan="7"><div class="loading-center"><div class="spinner"></div></div></td></tr>
+          </tbody>
+        </table>
+        <div class="pagination">
+          <span id="page-info"></span>
+          <div class="page-btns">
+            <button class="page-btn" id="btn-prev" onclick="changePage(-1)">← Prev</button>
+            <button class="page-btn" id="btn-next" onclick="changePage(1)">Next →</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Create Order Modal -->
+  <div class="modal-overlay" id="order-modal">
+    <div class="modal" style="max-width:600px">
+      <div class="modal-head">
+        <h3>Create New Order</h3>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Shipping Address *</label>
+          <input type="text" id="f-address" placeholder="123 Main St, City, State"/>
+        </div>
+        <div style="margin-bottom:.75rem;font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted)">Order Items</div>
+        <div id="order-items"></div>
+        <button class="btn btn-ghost btn-sm" onclick="addItemRow()" style="margin-top:.5rem">+ Add Item</button>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="submitOrder()">Place Order</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order Detail Modal -->
+  <div class="modal-overlay" id="detail-modal">
+    <div class="modal" style="max-width:580px">
+      <div class="modal-head">
+        <h3 id="detail-title">Order Details</h3>
+        <button class="modal-close" onclick="document.getElementById('detail-modal').classList.remove('open')">✕</button>
+      </div>
+      <div class="modal-body" id="detail-body"></div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    API.requireAuth();
+    let currentPage = 0, totalPages = 1;
+    let allProducts = [];
+
+    const user = API.currentUser();
+    if (user) {
+      document.getElementById('user-name').textContent = user.username;
+      if (API.isAdmin()) { document.getElementById('user-role').textContent = 'ADMIN'; document.getElementById('admin-links').style.display = ''; }
+    }
+
+    async function loadOrders() {
+      const tbody = document.getElementById('orders-tbody');
+      tbody.innerHTML = `<tr><td colspan="7"><div class="loading-center"><div class="spinner"></div></div></td></tr>`;
+      try {
+        const data = await API.orders.byUser(user.id, currentPage);
+        totalPages = data.totalPages;
+        document.getElementById('page-info').textContent = `Page ${data.pageNumber + 1} of ${data.totalPages}`;
+        document.getElementById('btn-prev').disabled = data.pageNumber === 0;
+        document.getElementById('btn-next').disabled = data.last;
+        tbody.innerHTML = data.content.length
+          ? data.content.map(orderRow).join('')
+          : `<tr><td colspan="7"><div class="empty-state"><div class="icon">◫</div><p>No orders yet. Create your first order!</p></div></td></tr>`;
+      } catch(e) { tbody.innerHTML = `<tr><td colspan="7" style="padding:1rem 1.25rem;color:var(--danger);font-size:.8rem">${e.message}</td></tr>`; }
+    }
+
+    function orderRow(o) {
+      const statusMap = { DELIVERED:'green', PENDING:'yellow', CANCELLED:'red', SHIPPED:'blue', CONFIRMED:'green', PROCESSING:'blue' };
+      return `<tr>
+        <td class="text-accent">#${o.id}</td>
+        <td><span class="tag tag-${statusMap[o.status]||'gray'}">${o.status}</span></td>
+        <td>${o.items?.length || 0} item(s)</td>
+        <td><strong>$${parseFloat(o.totalAmount).toFixed(2)}</strong></td>
+        <td style="max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.shippingAddress || '—'}</td>
+        <td style="white-space:nowrap">${new Date(o.createdAt).toLocaleDateString()}</td>
+        <td><button class="btn btn-ghost btn-sm" onclick="viewOrder(${o.id})">View</button></td>
+      </tr>`;
+    }
+
+    function changePage(dir) { currentPage = Math.max(0, Math.min(totalPages-1, currentPage+dir)); loadOrders(); }
+
+    async function viewOrder(id) {
+      try {
+        const o = await API.orders.get(id);
+        document.getElementById('detail-title').textContent = `Order #${o.id}`;
+        const statusMap = { DELIVERED:'green', PENDING:'yellow', CANCELLED:'red', SHIPPED:'blue', CONFIRMED:'green', PROCESSING:'blue' };
+        document.getElementById('detail-body').innerHTML = `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.5rem">
+            <div><div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted);margin-bottom:.3rem">Status</div><span class="tag tag-${statusMap[o.status]||'gray'}">${o.status}</span></div>
+            <div><div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted);margin-bottom:.3rem">Total</div><strong style="color:var(--accent);font-size:1.1rem">$${parseFloat(o.totalAmount).toFixed(2)}</strong></div>
+            <div><div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted);margin-bottom:.3rem">Placed</div>${new Date(o.createdAt).toLocaleString()}</div>
+            <div><div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted);margin-bottom:.3rem">Ship To</div>${o.shippingAddress}</div>
+          </div>
+          <div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted);margin-bottom:.75rem">Items</div>
+          ${(o.items||[]).map(i => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--border)">
+              <div><strong>${i.productName}</strong><div style="font-size:.75rem;color:var(--text-muted)">Qty: ${i.quantity} × $${parseFloat(i.unitPrice).toFixed(2)}</div></div>
+              <div class="text-accent">$${parseFloat(i.lineTotal).toFixed(2)}</div>
+            </div>`).join('')}`;
+        document.getElementById('detail-modal').classList.add('open');
+      } catch(e) { API.toast(e.message, 'error'); }
+    }
+
+    async function openCreateModal() {
+      if (!allProducts.length) {
+        try { const d = await API.products.list(0, 100); allProducts = d.content; } catch(e) {}
+      }
+      document.getElementById('f-address').value = '';
+      document.getElementById('order-items').innerHTML = '';
+      addItemRow();
+      document.getElementById('order-modal').classList.add('open');
+    }
+
+    function addItemRow() {
+      const div = document.createElement('div');
+      div.style.cssText = 'display:grid;grid-template-columns:1fr 80px auto;gap:.5rem;margin-bottom:.5rem;align-items:center';
+      const opts = allProducts.map(p => `<option value="${p.id}">${p.name} — $${p.price}</option>`).join('');
+      div.innerHTML = `
+        <select style="background:var(--bg-dark);border:1px solid var(--border);border-radius:6px;padding:.55rem .8rem;font-family:'DM Mono',monospace;font-size:.8rem;color:var(--text-primary);outline:none">
+          ${opts || '<option>No products</option>'}
+        </select>
+        <input type="number" min="1" value="1" placeholder="Qty"
+          style="background:var(--bg-dark);border:1px solid var(--border);border-radius:6px;padding:.55rem .7rem;font-family:'DM Mono',monospace;font-size:.8rem;color:var(--text-primary);outline:none;text-align:center"/>
+        <button onclick="this.parentElement.remove()" style="background:none;border:1px solid rgba(255,95,95,.3);color:var(--danger);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:.8rem">✕</button>`;
+      document.getElementById('order-items').appendChild(div);
+    }
+
+    function closeModal() {
+      document.getElementById('order-modal').classList.remove('open');
+    }
+
+    async function submitOrder() {
+      const address = document.getElementById('f-address').value.trim();
+      if (!address) { API.toast('Shipping address is required.', 'error'); return; }
+      const rows = document.getElementById('order-items').children;
+      const items = [...rows].map(row => ({
+        productId: parseInt(row.children[0].value),
+        quantity:  parseInt(row.children[1].value),
+      }));
+      if (!items.length) { API.toast('Add at least one item.', 'error'); return; }
+      try {
+        await API.orders.create({ userId: user.id, shippingAddress: address, items });
+        API.toast('Order placed!', 'success');
+        closeModal(); loadOrders();
+      } catch(e) { API.toast(e.message, 'error'); }
+    }
+
+    loadOrders();
+  </script>
+</body>
+</html>

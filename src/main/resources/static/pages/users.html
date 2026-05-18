@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Users — SpringDemo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/main.css"/>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-logo">spring<span>demo</span></div>
+      <div class="topbar-user">
+        <span id="user-name">—</span>
+        <span class="badge">ADMIN</span>
+        <button class="btn-logout" onclick="API.logout()">Sign out</button>
+      </div>
+    </header>
+    <nav class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Navigation</div>
+        <a href="/pages/dashboard.html"><span class="icon">⬡</span> Dashboard</a>
+        <a href="/pages/products.html"><span class="icon">◈</span> Products</a>
+        <a href="/pages/categories.html"><span class="icon">◉</span> Categories</a>
+        <a href="/pages/orders.html"><span class="icon">◫</span> My Orders</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Admin</div>
+        <a href="/pages/admin.html"><span class="icon">◐</span> Admin Panel</a>
+        <a href="/pages/users.html" class="active"><span class="icon">◯</span> Users</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Dev Tools</div>
+        <a href="/swagger-ui.html" target="_blank"><span class="icon">◌</span> Swagger UI ↗</a>
+        <a href="/h2-console" target="_blank"><span class="icon">◍</span> H2 Console ↗</a>
+      </div>
+    </nav>
+
+    <main class="main-content fade-in">
+      <div class="page-header">
+        <div class="flex items-center" style="justify-content:space-between">
+          <div><h1>Users</h1><p>// user accounts and role management</p></div>
+          <button class="btn btn-primary" onclick="openRegisterModal()">+ Register User</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="table-header"><div class="table-title">All Accounts</div></div>
+        <table>
+          <thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Name</th><th>Roles</th><th>Status</th></tr></thead>
+          <tbody id="users-tbody">
+            <tr><td colspan="6"><div class="loading-center"><div class="spinner"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <!-- Register Modal -->
+  <div class="modal-overlay" id="reg-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Register New User</h3>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+          <div class="form-group"><label>First Name</label><input type="text" id="f-fname" placeholder="Jane"/></div>
+          <div class="form-group"><label>Last Name</label><input type="text" id="f-lname" placeholder="Doe"/></div>
+        </div>
+        <div class="form-group"><label>Username *</label><input type="text" id="f-uname" placeholder="janedoe"/></div>
+        <div class="form-group"><label>Email *</label><input type="email" id="f-email" placeholder="jane@example.com"/></div>
+        <div class="form-group"><label>Password *</label><input type="password" id="f-pass" placeholder="min 6 characters"/></div>
+        <div class="form-group">
+          <label>Role</label>
+          <select id="f-role">
+            <option value="user">USER</option>
+            <option value="admin">ADMIN</option>
+            <option value="moderator">MODERATOR</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="registerUser()">Create User</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    API.requireAuth();
+    const user = API.currentUser();
+    if (!API.isAdmin()) { API.toast('Admin only.', 'error'); setTimeout(() => window.location.href='/pages/dashboard.html', 1500); }
+    if (user) document.getElementById('user-name').textContent = user.username;
+
+    async function loadUsers() {
+      try {
+        const users = await API.admin.users();
+        const tbody = document.getElementById('users-tbody');
+        tbody.innerHTML = users.map(u => `
+          <tr>
+            <td class="text-muted">${u.id}</td>
+            <td><strong>${u.username}</strong></td>
+            <td style="color:var(--text-muted)">${u.email}</td>
+            <td>${[u.firstName, u.lastName].filter(Boolean).join(' ') || '<span class="text-muted">—</span>'}</td>
+            <td>${(u.roles||[]).map(r => `<span class="tag tag-${r.includes('ADMIN')?'yellow':r.includes('MOD')?'blue':'green'}" style="margin-right:2px">${r.replace('ROLE_','')}</span>`).join('')}</td>
+            <td>${u.active ? '<span class="tag tag-green">Active</span>' : '<span class="tag tag-red">Inactive</span>'}</td>
+          </tr>`).join('');
+      } catch(e) { API.toast(e.message, 'error'); }
+    }
+
+    function openRegisterModal() { document.getElementById('reg-modal').classList.add('open'); }
+    function closeModal() { document.getElementById('reg-modal').classList.remove('open'); }
+
+    async function registerUser() {
+      const username  = document.getElementById('f-uname').value.trim();
+      const email     = document.getElementById('f-email').value.trim();
+      const password  = document.getElementById('f-pass').value;
+      const firstName = document.getElementById('f-fname').value.trim();
+      const lastName  = document.getElementById('f-lname').value.trim();
+      const role      = document.getElementById('f-role').value;
+      if (!username || !email || !password) { API.toast('Username, email and password required.', 'error'); return; }
+      try {
+        await API.register({ username, email, password, firstName, lastName, roles: [role] });
+        API.toast('User registered!', 'success');
+        closeModal(); loadUsers();
+      } catch(e) { API.toast(e.message, 'error'); }
+    }
+
+    loadUsers();
+  </script>
+</body>
+</html>

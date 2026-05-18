@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Categories — SpringDemo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/main.css"/>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-logo">spring<span>demo</span></div>
+      <div class="topbar-user">
+        <span id="user-name">—</span>
+        <span id="user-role" class="badge">USER</span>
+        <button class="btn-logout" onclick="API.logout()">Sign out</button>
+      </div>
+    </header>
+    <nav class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Navigation</div>
+        <a href="/pages/dashboard.html"><span class="icon">⬡</span> Dashboard</a>
+        <a href="/pages/products.html"><span class="icon">◈</span> Products</a>
+        <a href="/pages/categories.html" class="active"><span class="icon">◉</span> Categories</a>
+        <a href="/pages/orders.html"><span class="icon">◫</span> My Orders</a>
+      </div>
+      <div class="sidebar-section" id="admin-links" style="display:none">
+        <div class="sidebar-label">Admin</div>
+        <a href="/pages/admin.html"><span class="icon">◐</span> Admin Panel</a>
+        <a href="/pages/users.html"><span class="icon">◯</span> Users</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Dev Tools</div>
+        <a href="/swagger-ui.html" target="_blank"><span class="icon">◌</span> Swagger UI ↗</a>
+        <a href="/h2-console" target="_blank"><span class="icon">◍</span> H2 Console ↗</a>
+      </div>
+    </nav>
+
+    <main class="main-content fade-in">
+      <div class="page-header">
+        <div class="flex items-center" style="justify-content:space-between">
+          <div><h1>Categories</h1><p>// product classification groups</p></div>
+          <button id="btn-add" class="btn btn-primary" style="display:none" onclick="openModal()">+ New Category</button>
+        </div>
+      </div>
+
+      <!-- Cards grid -->
+      <div id="cat-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem;margin-bottom:2rem">
+        <div class="loading-center" style="grid-column:1/-1"><div class="spinner"></div></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-overlay" id="cat-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="modal-title">New Category</h3>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="edit-id"/>
+        <div class="form-group"><label>Category Name *</label><input type="text" id="f-name" placeholder="e.g. Electronics"/></div>
+        <div class="form-group"><label>Description</label><textarea id="f-desc" placeholder="Optional description…"></textarea></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveCategory()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    API.requireAuth();
+    const user = API.currentUser();
+    if (user) {
+      document.getElementById('user-name').textContent = user.username;
+      if (API.isAdmin()) {
+        document.getElementById('user-role').textContent = 'ADMIN';
+        document.getElementById('admin-links').style.display = '';
+        document.getElementById('btn-add').style.display = '';
+      }
+    }
+
+    async function loadCategories() {
+      const grid = document.getElementById('cat-grid');
+      try {
+        const cats = await API.categories.list();
+        if (!cats.length) { grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="icon">◉</div><p>No categories yet.</p></div>`; return; }
+        grid.innerHTML = cats.map(c => `
+          <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:1.5rem;transition:border-color .2s" onmouseenter="this.style.borderColor='var(--border-hover)'" onmouseleave="this.style.borderColor='var(--border)'">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem">
+              <div>
+                <div style="font-family:'Syne',sans-serif;font-size:1.05rem;font-weight:700;margin-bottom:.4rem">${c.name}</div>
+                <div style="font-size:.78rem;color:var(--text-muted);line-height:1.5">${c.description || 'No description'}</div>
+              </div>
+              <div style="font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:var(--accent);flex-shrink:0">${c.productCount}</div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--border)">
+              <span style="font-size:.7rem;color:var(--text-muted);letter-spacing:.08em;text-transform:uppercase">${c.productCount} product${c.productCount !== 1 ? 's' : ''}</span>
+              ${API.isAdmin() ? `
+                <div style="display:flex;gap:.4rem">
+                  <button class="btn btn-ghost btn-sm" onclick='openEditModal(${JSON.stringify(c)})'>Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.id})">Del</button>
+                </div>` : ''}
+            </div>
+          </div>`).join('');
+      } catch(e) { grid.innerHTML = `<div class="text-danger" style="font-size:.82rem">${e.message}</div>`; }
+    }
+
+    function openModal() {
+      document.getElementById('modal-title').textContent = 'New Category';
+      document.getElementById('edit-id').value = '';
+      document.getElementById('f-name').value = '';
+      document.getElementById('f-desc').value = '';
+      document.getElementById('cat-modal').classList.add('open');
+    }
+
+    function openEditModal(c) {
+      document.getElementById('modal-title').textContent = 'Edit Category';
+      document.getElementById('edit-id').value = c.id;
+      document.getElementById('f-name').value = c.name;
+      document.getElementById('f-desc').value = c.description || '';
+      document.getElementById('cat-modal').classList.add('open');
+    }
+
+    function closeModal() { document.getElementById('cat-modal').classList.remove('open'); }
+
+    async function saveCategory() {
+      const id   = document.getElementById('edit-id').value;
+      const name = document.getElementById('f-name').value.trim();
+      const desc = document.getElementById('f-desc').value.trim();
+      if (!name) { API.toast('Category name is required.', 'error'); return; }
+      try {
+        if (id) { await API.categories.update(id, { name, description: desc }); API.toast('Updated!', 'success'); }
+        else    { await API.categories.create({ name, description: desc });     API.toast('Created!', 'success'); }
+        closeModal(); loadCategories();
+      } catch(e) { API.toast(e.message, 'error'); }
+    }
+
+    async function deleteCategory(id) {
+      if (!confirm('Delete this category? Products will be unlinked.')) return;
+      try { await API.categories.delete(id); API.toast('Deleted.', 'success'); loadCategories(); }
+      catch(e) { API.toast(e.message, 'error'); }
+    }
+
+    loadCategories();
+  </script>
+</body>
+</html>

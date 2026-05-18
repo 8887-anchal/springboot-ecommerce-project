@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Register — SpringDemo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <style>
+    .register-wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:2rem; }
+    .register-box { width:100%; max-width:440px; background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:2.5rem; }
+    .reg-title { font-family:'Syne',sans-serif; font-size:1.8rem; font-weight:700; margin-bottom:.3rem; }
+    .reg-sub { font-size:.78rem; color:var(--text-muted); margin-bottom:2rem; font-family:'DM Mono',monospace; }
+    .field { margin-bottom:1.1rem; }
+    .field label { display:block; font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; color:var(--text-muted); margin-bottom:.4rem; font-family:'DM Mono',monospace; }
+    .field input { width:100%; background:var(--bg-dark); border:1px solid var(--border); border-radius:6px; padding:.7rem 1rem; font-family:'DM Mono',monospace; font-size:.88rem; color:var(--text-primary); outline:none; transition:border-color .2s; box-sizing:border-box; }
+    .field input:focus { border-color:var(--accent); }
+    .btn-reg { width:100%; padding:.85rem; background:var(--accent); color:#071209; border:none; border-radius:6px; font-family:'Syne',sans-serif; font-weight:700; font-size:.95rem; cursor:pointer; margin-top:.5rem; transition:opacity .2s; }
+    .btn-reg:hover { opacity:.88; }
+    .alert { padding:.75rem 1rem; border-radius:6px; font-family:'DM Mono',monospace; font-size:.8rem; margin-bottom:1rem; display:none; }
+    .alert.error { background:rgba(255,80,80,.1); border:1px solid rgba(255,80,80,.3); color:#ff8080; }
+    .alert.success { background:rgba(99,235,180,.1); border:1px solid rgba(99,235,180,.3); color:var(--accent); }
+    .alert.show { display:block; }
+  </style>
+</head>
+<body>
+  <div class="register-wrap">
+    <div class="register-box">
+      <div style="margin-bottom:2rem"><a href="/" style="font-family:'Syne',sans-serif;font-weight:800;font-size:1.1rem;color:var(--accent);text-decoration:none">spring<span style="color:var(--text-muted);font-weight:400">demo</span></a></div>
+      <div class="reg-title">Create account</div>
+      <div class="reg-sub">// join the springboot-demo</div>
+      <div id="alert" class="alert"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+        <div class="field"><label>First Name</label><input type="text" id="fname" placeholder="Jane"/></div>
+        <div class="field"><label>Last Name</label><input type="text" id="lname" placeholder="Doe"/></div>
+      </div>
+      <div class="field"><label>Username *</label><input type="text" id="uname" placeholder="janedoe"/></div>
+      <div class="field"><label>Email *</label><input type="email" id="email" placeholder="jane@example.com"/></div>
+      <div class="field"><label>Password *</label><input type="password" id="pass" placeholder="min 6 characters"/></div>
+      <button class="btn-reg" onclick="doRegister()">Create Account →</button>
+      <div style="text-align:center;margin-top:1.25rem;font-family:'DM Mono',monospace;font-size:.78rem;color:var(--text-muted)">
+        Already have an account? <a href="/" style="color:var(--accent);text-decoration:none">Sign in</a>
+      </div>
+    </div>
+  </div>
+  <script src="/js/api.js"></script>
+  <script>
+    if (localStorage.getItem('jwt')) window.location.href = '/pages/dashboard.html';
+
+    async function doRegister() {
+      const username  = document.getElementById('uname').value.trim();
+      const email     = document.getElementById('email').value.trim();
+      const password  = document.getElementById('pass').value;
+      const firstName = document.getElementById('fname').value.trim();
+      const lastName  = document.getElementById('lname').value.trim();
+      if (!username || !email || !password) { showAlert('error','Username, email and password are required.'); return; }
+      if (password.length < 6) { showAlert('error','Password must be at least 6 characters.'); return; }
+      try {
+        await API.register({ username, email, password, firstName, lastName });
+        showAlert('success','Account created! Signing you in…');
+        const auth = await API.login(username, password);
+        localStorage.setItem('jwt', auth.token);
+        localStorage.setItem('user', JSON.stringify({ id: auth.id, username: auth.username, email: auth.email, roles: auth.roles }));
+        setTimeout(() => window.location.href = '/pages/dashboard.html', 900);
+      } catch(e) { showAlert('error', e.message); }
+    }
+
+    function showAlert(type, msg) {
+      const el = document.getElementById('alert');
+      el.className = `alert ${type} show`;
+      el.textContent = msg;
+    }
+
+    document.addEventListener('keydown', e => { if (e.key === 'Enter') doRegister(); });
+  </script>
+</body>
+</html>

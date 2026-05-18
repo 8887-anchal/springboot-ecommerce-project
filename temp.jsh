@@ -1,0 +1,1 @@
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder; System.out.println(new BCryptPasswordEncoder().matches("password","$2a$10$Dow1RMb9ZjCJ7t8v4whz6e8xjFSl4N.Z0zKOFvMBrPKcfh/4hLk5y"));

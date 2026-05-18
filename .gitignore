@@ -1,0 +1,55 @@
+# Maven
+target/
+!target/*.jar
+!target/*.war
+
+# Eclipse
+.classpath
+.project
+.settings/
+
+# IntelliJ IDEA
+*.iml
+.idea/
+*.iws
+out/
+
+# NetBeans
+nbproject/private/
+nbbuild/
+.buildpath
+
+# VS Code
+.vscode/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Application files
+*.tmp
+*.bak
+*.swp
+
+# Spring Boot
+spring.log
+
+# JAR/WAR
+*.jar
+*.war
+
+# Generated sources
+/generated-sources/
+
+# Environment
+.env
+
+# tmp
+*.tmp
+*.temp
+
+# Local Maven repository (optional)
+# .m2/
